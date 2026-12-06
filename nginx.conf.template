@@ -38,7 +38,6 @@ location ~ ^/(health|healthz|readyz)$ {
 }
         # هر مسیر دیگه (اینباند VLESS/WebSocket) به پورت داخلی 8080
         location / {
-            location / {
     proxy_pass http://127.0.0.1:8080;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
