@@ -1,62 +1,56 @@
-#!/bin/bash
-set -e
+FROM alpine:3.19
 
-echo "🚀 Starting MyApp + nginx reverse proxy..."
+RUN apk add --no-cache \
+    curl bash ca-certificates socat tzdata sqlite nginx gettext \
+    && ln -sf /usr/share/zoneinfo/Asia/Tehran /etc/localtime
 
-export NGINX_PORT=${PORT:-3000}
-export MYAPP_HOME=/opt/myapp
-export MYAPP_DB_DIR=/etc/myapp
-export MYAPP_LOG_DIR=/var/log/myapp
+ENV MYAPP_HOME=/opt/myapp \
+    MYAPP_DB_DIR=/etc/myapp \
+    MYAPP_LOG_DIR=/var/log/myapp
 
-mkdir -p ${MYAPP_DB_DIR} ${MYAPP_LOG_DIR}
+RUN mkdir -p ${MYAPP_HOME} ${MYAPP_DB_DIR} ${MYAPP_LOG_DIR}
 
-# ✅ rename دیتابیس قدیمی (اگه وجود داشت)
-if [ -f ${MYAPP_DB_DIR}/x-ui.db ] && [ ! -f ${MYAPP_DB_DIR}/myapp.db ]; then
-    echo "🔁 Migrating x-ui.db → myapp.db"
-    mv ${MYAPP_DB_DIR}/x-ui.db ${MYAPP_DB_DIR}/myapp.db
-fi
+RUN curl -L https://github.com/mhsanaei/3x-ui/releases/download/v2.9.4/x-ui-linux-amd64.tar.gz -o /tmp/x.tar.gz \
+    && tar -xzf /tmp/x.tar.gz -C /opt/ \
+    && rm /tmp/x.tar.gz
 
-cd ${MYAPP_HOME}
+RUN set -e; \
+    if [ -d /opt/x-ui ]; then SRC=/opt/x-ui; \
+    elif [ -d /opt/x-ui-linux-amd64 ]; then SRC=/opt/x-ui-linux-amd64; \
+    else echo "unexpected tar structure" && ls -la /opt && exit 1; fi; \
+    mv $SRC/* ${MYAPP_HOME}/ \
+    && rmdir $SRC \
+    && mv ${MYAPP_HOME}/x-ui ${MYAPP_HOME}/myapp \
+    && chmod +x ${MYAPP_HOME}/myapp
 
-echo "🔧 Applying panel settings via CLI..."
-./myapp setting -port 2053 -webBasePath /kirkhar/ || true
+RUN ln -sf ${MYAPP_HOME} /usr/local/x-ui \
+    && ln -sf ${MYAPP_DB_DIR} /etc/x-ui \
+    && ln -sf ${MYAPP_LOG_DIR} /var/log/x-ui
 
-# ✅ غیرفعال کردن آپدیت‌چکر از توی دیتابیس (بعد از اولین اجرا)
-if [ -f ${MYAPP_DB_DIR}/myapp.db ]; then
-    echo "🚫 Disabling update checker in DB..."
-    sqlite3 ${MYAPP_DB_DIR}/myapp.db "
-        UPDATE settings SET value='false'
-        WHERE key IN (
-            'enableUpdateCheck','panelUpdate','autoUpdate',
-            'xrayAutoUpdate','updateCheck','enableAutoUpdate'
-        );
-    " || true
-fi
+RUN echo "127.0.0.1 api.github.com" >> /etc/hosts \
+    && echo "127.0.0.1 github.com" >> /etc/hosts \
+    && echo "127.0.0.1 raw.githubusercontent.com" >> /etc/hosts \
+    && echo "127.0.0.1 objects.githubusercontent.com" >> /etc/hosts
 
-echo "🔧 Building nginx.conf for port: $NGINX_PORT"
-envsubst '${NGINX_PORT}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
+RUN mkdir -p /usr/share/nginx/html && \
+    printf '%s\n' \
+    '<!DOCTYPE html>' \
+    '<html lang="en">' \
+    '<head>' \
+    '  <meta charset="UTF-8">' \
+    '  <meta name="viewport" content="width=device-width, initial-scale=1.0">' \
+    '  <title>Welcome</title>' \
+    '  <style>body{font-family:sans-serif;max-width:800px;margin:40px auto;padding:0 20px;color:#333}h1{color:#0066cc}</style>' \
+    '</head>' \
+    '<body>' \
+    '  <h1>Welcome to Our Service</h1>' \
+    '  <p>This is a simple web service. Please contact support for more information.</p>' \
+    '</body>' \
+    '</html>' \
+    > /usr/share/nginx/html/index.html
 
-echo "▶️  Starting myapp in background..."
-./myapp &
-MYAPP_PID=$!
+COPY nginx.conf.template /etc/nginx/nginx.conf.template
+COPY start.sh /start.sh
+RUN chmod +x /start.sh
 
-# ⏳ صبر تا دیتابیس ساخته بشه (اولین اجرا)
-for i in $(seq 1 10); do
-    [ -f ${MYAPP_DB_DIR}/myapp.db ] && break
-    sleep 1
-done
-
-# ✅ بعد از ساخت دیتابیس، دوباره آپدیت‌چکر رو خاموش کن
-if [ -f ${MYAPP_DB_DIR}/myapp.db ]; then
-    sqlite3 ${MYAPP_DB_DIR}/myapp.db "
-        UPDATE settings SET value='false'
-        WHERE key IN (
-            'enableUpdateCheck','panelUpdate','autoUpdate',
-            'xrayAutoUpdate','updateCheck','enableAutoUpdate'
-        );
-    " || true
-fi
-
-echo "▶️  Starting nginx in foreground on port $NGINX_PORT..."
-nginx -t
-exec nginx -g "daemon off;"
+CMD ["/start.sh"]
