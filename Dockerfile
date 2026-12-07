@@ -27,11 +27,6 @@ RUN ln -sf ${MYAPP_HOME} /usr/local/x-ui \
     && ln -sf ${MYAPP_DB_DIR} /etc/x-ui \
     && ln -sf ${MYAPP_LOG_DIR} /var/log/x-ui
 
-RUN echo "127.0.0.1 api.github.com" >> /etc/hosts \
-    && echo "127.0.0.1 github.com" >> /etc/hosts \
-    && echo "127.0.0.1 raw.githubusercontent.com" >> /etc/hosts \
-    && echo "127.0.0.1 objects.githubusercontent.com" >> /etc/hosts
-
 RUN mkdir -p /usr/share/nginx/html && \
     printf '%s\n' \
     '<!DOCTYPE html>' \
