@@ -1,56 +1,58 @@
-FROM alpine:3.19
+#!/bin/bash
+set -e
 
-RUN apk add --no-cache \
-    curl bash ca-certificates socat tzdata sqlite nginx gettext \
-    && ln -sf /usr/share/zoneinfo/Asia/Tehran /etc/localtime
+export NGINX_PORT=${PORT:-3000}
 
-ENV MYAPP_HOME=/opt/myapp \
-    MYAPP_DB_DIR=/etc/myapp \
-    MYAPP_LOG_DIR=/var/log/myapp
+export MYAPP_HOME=/opt/myapp
+export MYAPP_DB_DIR=/etc/myapp
+export MYAPP_LOG_DIR=/var/log/myapp
 
-RUN mkdir -p ${MYAPP_HOME} ${MYAPP_DB_DIR} ${MYAPP_LOG_DIR}
+export PANEL_PORT=${PANEL_PORT:-38421}
+export SUB_PORT=${SUB_PORT:-47512}
+export XRAY_FALLBACK_PORT=${XRAY_FALLBACK_PORT:-8080}
 
-RUN curl -L https://github.com/mhsanaei/3x-ui/releases/download/v2.9.4/x-ui-linux-amd64.tar.gz -o /tmp/x.tar.gz \
-    && tar -xzf /tmp/x.tar.gz -C /opt/ \
-    && rm /tmp/x.tar.gz
+export WEB_PATH=${WEB_BASE_PATH:-/x9k2m7p4/}
+[[ "${WEB_PATH}" != /* ]] && WEB_PATH="/${WEB_PATH}"
+[[ "${WEB_PATH}" != */ ]] && WEB_PATH="${WEB_PATH}/"
+export WEB_PATH
 
-RUN set -e; \
-    if [ -d /opt/x-ui ]; then SRC=/opt/x-ui; \
-    elif [ -d /opt/x-ui-linux-amd64 ]; then SRC=/opt/x-ui-linux-amd64; \
-    else echo "unexpected tar structure" && ls -la /opt && exit 1; fi; \
-    mv $SRC/* ${MYAPP_HOME}/ \
-    && rmdir $SRC \
-    && mv ${MYAPP_HOME}/x-ui ${MYAPP_HOME}/myapp \
-    && chmod +x ${MYAPP_HOME}/myapp
+mkdir -p ${MYAPP_DB_DIR} ${MYAPP_LOG_DIR}
 
-RUN ln -sf ${MYAPP_HOME} /usr/local/x-ui \
-    && ln -sf ${MYAPP_DB_DIR} /etc/x-ui \
-    && ln -sf ${MYAPP_LOG_DIR} /var/log/x-ui
+if [ -f ${MYAPP_DB_DIR}/x-ui.db ] && [ ! -f ${MYAPP_DB_DIR}/myapp.db ]; then
+    mv ${MYAPP_DB_DIR}/x-ui.db ${MYAPP_DB_DIR}/myapp.db
+fi
 
-RUN echo "127.0.0.1 api.github.com" >> /etc/hosts \
-    && echo "127.0.0.1 github.com" >> /etc/hosts \
-    && echo "127.0.0.1 raw.githubusercontent.com" >> /etc/hosts \
-    && echo "127.0.0.1 objects.githubusercontent.com" >> /etc/hosts
+cd ${MYAPP_HOME}
 
-RUN mkdir -p /usr/share/nginx/html && \
-    printf '%s\n' \
-    '<!DOCTYPE html>' \
-    '<html lang="en">' \
-    '<head>' \
-    '  <meta charset="UTF-8">' \
-    '  <meta name="viewport" content="width=device-width, initial-scale=1.0">' \
-    '  <title>Welcome</title>' \
-    '  <style>body{font-family:sans-serif;max-width:800px;margin:40px auto;padding:0 20px;color:#333}h1{color:#0066cc}</style>' \
-    '</head>' \
-    '<body>' \
-    '  <h1>Welcome to Our Service</h1>' \
-    '  <p>This is a simple web service. Please contact support for more information.</p>' \
-    '</body>' \
-    '</html>' \
-    > /usr/share/nginx/html/index.html
+./myapp setting -port ${PANEL_PORT} -webBasePath "${WEB_PATH}" || true
+./myapp setting -subPort ${SUB_PORT} || true
+./myapp setting -listenIP 127.0.0.1 || true
 
-COPY nginx.conf.template /etc/nginx/nginx.conf.template
-COPY start.sh /start.sh
-RUN chmod +x /start.sh
+if [ -f ${MYAPP_DB_DIR}/myapp.db ]; then
+    sqlite3 ${MYAPP_DB_DIR}/myapp.db "
+        UPDATE settings SET value='false'
+        WHERE key IN (
+            'enableUpdateCheck','panelUpdate','autoUpdate',
+            'xrayAutoUpdate','updateCheck','enableAutoUpdate'
+        );
+    " || true
+fi
 
-CMD ["/start.sh"]
+envsubst '${NGINX_PORT} ${PANEL_PORT} ${SUB_PORT} ${XRAY_FALLBACK_PORT} ${WEB_PATH}' \
+    < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
+
+./myapp &
+sleep 3
+
+if [ -f ${MYAPP_DB_DIR}/myapp.db ]; then
+    sqlite3 ${MYAPP_DB_DIR}/myapp.db "
+        UPDATE settings SET value='false'
+        WHERE key IN (
+            'enableUpdateCheck','panelUpdate','autoUpdate',
+            'xrayAutoUpdate','updateCheck','enableAutoUpdate'
+        );
+    " || true
+fi
+
+nginx -t
+exec nginx -g "daemon off;"
