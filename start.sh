@@ -9,7 +9,7 @@ export MYAPP_LOG_DIR=/var/log/myapp
 
 export PANEL_PORT=${PANEL_PORT:-38421}
 export SUB_PORT=${SUB_PORT:-47512}
-export XRAY_FALLBACK_PORT=${XRAY_FALLBACK_PORT:-8080}
+export INTERNAL_APP_PORT=${INTERNAL_APP_PORT:-8080}
 
 export WEB_PATH=${WEB_BASE_PATH:-/x9k2m7p4/}
 [[ "${WEB_PATH}" != /* ]] && WEB_PATH="/${WEB_PATH}"
@@ -37,7 +37,7 @@ cd ${MYAPP_HOME}
 ./myapp setting -listenIP 127.0.0.1 || true
 
 # ساخت کانفیگ nginx
-envsubst '${NGINX_PORT} ${PANEL_PORT} ${SUB_PORT} ${XRAY_FALLBACK_PORT} ${WEB_PATH} ${INBOUND_PATH}' \
+envsubst '${NGINX_PORT} ${PANEL_PORT} ${SUB_PORT} ${INTERNAL_APP_PORT} ${WEB_PATH} ${INBOUND_PATH}' \
     < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
 
 # اجرای پنل در پس‌زمینه
