@@ -7,10 +7,6 @@ http {
     server {
         listen ${NGINX_PORT};
 
-        location ~* /(update|upgrade|checkUpdate) {
-            return 403;
-        }
-
         location ${WEB_PATH} {
             proxy_pass http://127.0.0.1:${PANEL_PORT}${WEB_PATH};
             proxy_http_version 1.1;
