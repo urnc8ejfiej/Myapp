@@ -16,6 +16,9 @@ export WEB_PATH=${WEB_BASE_PATH:-/x9k2m7p4/}
 [[ "${WEB_PATH}" != */ ]] && WEB_PATH="${WEB_PATH}/"
 export WEB_PATH
 
+export INBOUND_PATH=${INBOUND_PATH:-/api}
+[[ "${INBOUND_PATH}" != /* ]] && INBOUND_PATH="/${INBOUND_PATH}"
+
 mkdir -p ${MYAPP_DB_DIR} ${MYAPP_LOG_DIR}
 
 if [ -f ${MYAPP_DB_DIR}/x-ui.db ] && [ ! -f ${MYAPP_DB_DIR}/myapp.db ]; then
@@ -38,7 +41,7 @@ if [ -f ${MYAPP_DB_DIR}/myapp.db ]; then
     " || true
 fi
 
-envsubst '${NGINX_PORT} ${PANEL_PORT} ${SUB_PORT} ${XRAY_FALLBACK_PORT} ${WEB_PATH}' \
+envsubst '${NGINX_PORT} ${PANEL_PORT} ${SUB_PORT} ${XRAY_FALLBACK_PORT} ${WEB_PATH} ${INBOUND_PATH}' \
     < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
 
 ./myapp &
